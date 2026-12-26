@@ -627,12 +627,12 @@ html, body {
   border-radius: 10px;
 }
 
-/* === 缩略图列表 === */
+/* === 缩略图列表（完整显示每张图片 + 独立操作条避免误触） === */
 .image-list {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  max-height: 260px;
+  max-height: 360px;
   overflow-y: auto;
 }
 
@@ -648,11 +648,12 @@ html, body {
 
 .thumb-item {
   position: relative;
-  aspect-ratio: 3 / 4;
+  display: flex;
+  flex-direction: column;
   border-radius: 11px;
   overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  background: #f2e4e6;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: #f8eff1;
   cursor: pointer;
   box-shadow: 0 3px 8px rgba(164, 108, 120, 0.14);
 }
@@ -662,74 +663,71 @@ html, body {
   box-shadow: 0 0 0 2.5px rgba(232, 88, 122, 0.28);
 }
 
-.thumb-item img {
+.thumb-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #f8eff1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.thumb-preview img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 
 .thumb-index {
   position: absolute;
-  left: 5px;
-  top: 5px;
-  background: rgba(56, 44, 47, 0.76);
+  left: 4px;
+  top: 4px;
+  background: rgba(56, 44, 47, 0.78);
   color: #fff;
   font-size: 10px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 99px;
+  pointer-events: none;
 }
 
-.thumb-remove {
-  position: absolute;
-  right: 5px;
-  top: 5px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(217, 72, 90, 0.88);
-  color: #fff;
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
+.thumb-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.thumb-item:hover .thumb-remove {
-  opacity: 1;
-}
-
-.thumb-move {
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 4px;
-  display: flex;
   justify-content: space-between;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+  gap: 2px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  border-top: 1px solid rgba(235, 200, 206, 0.5);
 }
 
-.thumb-item:hover .thumb-move {
-  opacity: 1;
-}
-
-.thumb-move button {
-  width: 20px;
-  height: 19px;
+.thumb-btn {
   border: none;
-  border-radius: 5px;
-  background: rgba(56, 44, 47, 0.75);
-  color: #fff;
+  border-radius: 6px;
+  background: #f6e7eb;
+  color: var(--ink);
   font-size: 11px;
+  font-weight: 600;
+  padding: 4px 5px;
+  line-height: 1;
   cursor: pointer;
-  padding: 0;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+
+.thumb-btn.btn-crop {
+  flex: 1;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.thumb-btn.btn-del {
+  background: #ffe1e6;
+  color: var(--danger);
+  padding: 4px 6px;
 }
 
 /* === 表单控件 === */
@@ -1479,15 +1477,15 @@ input[type="range"] {
     padding: 8px;
   }
   .image-list {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
   }
-  /* 触屏设备上默认显示缩略图删除按钮 */
-  .thumb-remove {
-    opacity: 0.92;
+  .thumb-btn {
+    font-size: 12px;
+    padding: 6px 6px;
   }
-  .thumb-move {
-    opacity: 0.92;
+  .thumb-btn.btn-del {
+    padding: 6px 8px;
   }
   textarea, select, input[type="text"] {
     font-size: 14px;
