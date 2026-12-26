@@ -165,7 +165,7 @@
               <div class="section-block">
                 <div class="section-head">
                   <h2>图片列表</h2>
-                  <span class="hint-text">悬停可调序或删除</span>
+                  <span class="hint-text">点击图片可裁剪 · 悬停可调序/删除</span>
                 </div>
                 <div class="image-list" id="imageList">
                   <div class="empty-list">还没有上传图片，先点击上方上传或加载示例卡吧～</div>
@@ -768,20 +768,70 @@
     </main>
   </div>
 
-  <!-- 导出进度弹窗 -->
+  <!-- 导出进度 & 移动端保存弹窗 -->
   <div class="modal-backdrop" id="exportModal" hidden>
     <div class="modal-card">
-      <h3 id="exportModalTitle">正在逐帧渲染视频...</h3>
-      <p id="exportModalDesc">请不要关闭此页面，正在确保每一帧准确切换。</p>
-      <div class="progress-track">
-        <div class="progress-bar" id="exportProgressBar" style="width: 0%;"></div>
+      <div id="exportProgressView">
+        <h3 id="exportModalTitle">正在逐帧渲染视频...</h3>
+        <p id="exportModalDesc">请不要关闭此页面，正在确保每一帧准确切换。</p>
+        <div class="progress-track">
+          <div class="progress-bar" id="exportProgressBar" style="width: 0%;"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="exportProgressText">0 / 150 帧</span>
+          <span id="exportProgressPct">0%</span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-soft" id="btnCancelExport">取消导出</button>
+        </div>
       </div>
-      <div class="progress-meta">
-        <span id="exportProgressText">0 / 150 帧</span>
-        <span id="exportProgressPct">0%</span>
+
+      <div id="exportResultView" hidden>
+        <h3>视频已生成 ✨</h3>
+        <p id="exportResultMeta">可直接预览、下载或保存到手机相册。</p>
+        <video id="exportPreviewVideo" class="export-preview-video" playsinline controls muted loop></video>
+        <div class="export-result-actions">
+          <button type="button" class="btn btn-soft" id="btnShareVideo" hidden>📤 分享 / 保存到相册</button>
+          <a id="btnDownloadVideo" class="btn btn-primary" download="蛋挞抽卡.mp4">⬇ 下载视频</a>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost-soft btn-sm" id="btnCloseExportModal">关闭</button>
+        </div>
       </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-soft" id="btnCancelExport">取消导出</button>
+    </div>
+  </div>
+
+  <!-- 图片裁剪弹窗（支持鼠标与手机触控拖拽） -->
+  <div class="modal-backdrop" id="cropModal" hidden>
+    <div class="modal-card crop-modal-card">
+      <div class="crop-modal-head">
+        <h3>裁剪图片</h3>
+        <span class="hint-text" id="cropImageName">图片</span>
+      </div>
+
+      <div class="crop-ratio-row">
+        <div class="preset-pills" id="cropRatioPills">
+          <button type="button" class="pill-btn active" data-crop-ratio="free">自由</button>
+          <button type="button" class="pill-btn" data-crop-ratio="1:1">1:1</button>
+          <button type="button" class="pill-btn" data-crop-ratio="3:4">3:4</button>
+          <button type="button" class="pill-btn" data-crop-ratio="4:3">4:3</button>
+          <button type="button" class="pill-btn" data-crop-ratio="2:3">2:3</button>
+          <button type="button" class="pill-btn" data-crop-ratio="9:16">9:16</button>
+          <button type="button" class="pill-btn" data-crop-ratio="16:9">16:9</button>
+        </div>
+      </div>
+
+      <div class="crop-stage" id="cropStage">
+        <canvas id="cropCanvas"></canvas>
+      </div>
+      <p class="crop-hint">拖动方框移动裁剪位置，拖动四角圆点调整大小（支持手机触控）。</p>
+
+      <div class="modal-actions crop-actions">
+        <button type="button" class="btn btn-ghost-soft btn-sm" id="btnCropReset">还原原图</button>
+        <div class="crop-actions-right">
+          <button type="button" class="btn btn-soft btn-sm" id="btnCropCancel">取消</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnCropApply">应用裁剪</button>
+        </div>
       </div>
     </div>
   </div>
