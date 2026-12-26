@@ -627,13 +627,15 @@ html, body {
   border-radius: 10px;
 }
 
-/* === 缩略图列表（完整显示每张图片 + 独立操作条避免误触） === */
+/* === 缩略图列表（完整显示每张图片 + 独立操作条避免误触，兼容 iOS Safari） === */
 .image-list {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  max-height: 360px;
+  max-height: 420px;
   overflow-y: auto;
+  align-content: start;
+  -webkit-overflow-scrolling: touch;
 }
 
 .empty-list {
@@ -650,10 +652,11 @@ html, body {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-self: start;
   border-radius: 11px;
   overflow: hidden;
   border: 2px solid rgba(255, 255, 255, 0.9);
-  background: #f8eff1;
+  background: #ffffff;
   cursor: pointer;
   box-shadow: 0 3px 8px rgba(164, 108, 120, 0.14);
 }
@@ -666,15 +669,18 @@ html, body {
 .thumb-preview {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1;
-  background: #f8eff1;
+  height: 112px;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .thumb-preview img {
+  max-width: 100%;
+  max-height: 100%;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -1478,14 +1484,18 @@ input[type="range"] {
   }
   .image-list {
     grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    gap: 10px;
+    max-height: none;
+  }
+  .thumb-preview {
+    height: 148px;
   }
   .thumb-btn {
     font-size: 12px;
-    padding: 6px 6px;
+    padding: 7px 6px;
   }
   .thumb-btn.btn-del {
-    padding: 6px 8px;
+    padding: 7px 8px;
   }
   textarea, select, input[type="text"] {
     font-size: 14px;
