@@ -423,38 +423,47 @@
       const card = document.createElement('div');
       card.className = 'thumb-item' + (idx === currentIndex ? ' active' : '');
       card.innerHTML = `
-        <img src="${item.src}" alt="${item.name}" loading="lazy" />
-        <span class="thumb-index">${idx + 1}</span>
-        <span class="thumb-crop-badge">点击裁剪</span>
-        <button type="button" class="thumb-remove" title="删除">×</button>
-        <div class="thumb-move">
-          <button type="button" class="move-left" title="前移">‹</button>
-          <button type="button" class="move-right" title="后移">›</button>
+        <div class="thumb-preview">
+          <img src="${item.src}" alt="${item.name}" loading="lazy" />
+          <span class="thumb-index">${idx + 1}</span>
+        </div>
+        <div class="thumb-actions">
+          <button type="button" class="thumb-btn move-left" title="前移">‹</button>
+          <button type="button" class="thumb-btn btn-crop" title="裁剪图片">裁剪</button>
+          <button type="button" class="thumb-btn move-right" title="后移">›</button>
+          <button type="button" class="thumb-btn btn-del" title="删除">×</button>
         </div>
       `;
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
+      const openThisCrop = () => {
         setPlaying(false);
         currentIndex = idx;
         renderCurrent();
         updateStatusText();
         highlightActiveThumb();
         openCropModal(idx);
+      };
+      card.querySelector('.thumb-preview').addEventListener('click', openThisCrop);
+      card.querySelector('.btn-crop').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openThisCrop();
       });
-      card.querySelector('.thumb-remove').addEventListener('click', () => {
+      card.querySelector('.btn-del').addEventListener('click', (e) => {
+        e.stopPropagation();
         images.splice(idx, 1);
         if (currentIndex >= images.length) currentIndex = 0;
         renderImageList();
         renderCurrent();
       });
-      card.querySelector('.move-left').addEventListener('click', () => {
+      card.querySelector('.move-left').addEventListener('click', (e) => {
+        e.stopPropagation();
         if (idx === 0) return;
         [images[idx - 1], images[idx]] = [images[idx], images[idx - 1]];
         currentIndex = idx - 1;
         renderImageList();
         renderCurrent();
       });
-      card.querySelector('.move-right').addEventListener('click', () => {
+      card.querySelector('.move-right').addEventListener('click', (e) => {
+        e.stopPropagation();
         if (idx === images.length - 1) return;
         [images[idx + 1], images[idx]] = [images[idx], images[idx + 1]];
         currentIndex = idx + 1;
@@ -851,17 +860,17 @@
       cctx.stroke();
     }
 
-    // 四角手柄
-    const hs = 8;
+    // 四角手柄（加大移动端可辨识度与拖拽体验）
+    const hs = 11;
     const corners = [
       [rx, ry],
       [rx + rw, ry],
       [rx, ry + rh],
       [rx + rw, ry + rh],
     ];
-    cctx.fillStyle = '#ff6b8b';
+    cctx.fillStyle = '#ff5a82';
     cctx.strokeStyle = '#ffffff';
-    cctx.lineWidth = 2;
+    cctx.lineWidth = 2.5;
     corners.forEach(([cx, cy]) => {
       cctx.beginPath();
       cctx.arc(cx, cy, hs, 0, Math.PI * 2);
@@ -890,7 +899,11 @@
       b.classList.toggle('active', b.dataset.cropRatio === 'free');
     });
     $('cropModal').hidden = false;
-    requestAnimationFrame(drawCropCanvas);
+    // 确保移动端弹窗完成布局后再计算 stage 尺寸
+    requestAnimationFrame(() => {
+      drawCropCanvas();
+      setTimeout(drawCropCanvas, 60);
+    });
   }
 
   function closeCropModal() {
@@ -901,23 +914,23 @@
 
   function initCropEvents() {
     const c = $('cropCanvas');
-    const getPos = (e) => {
+    const getPosFromClient = (clientX, clientY) => {
       const rect = c.getBoundingClientRect();
       return {
-        x: (e.clientX - rect.left) * (c.width / rect.width),
-        y: (e.clientY - rect.top) * (c.height / rect.height),
+        x: (clientX - rect.left) * (c.width / (rect.width || 1)),
+        y: (clientY - rect.top) * (c.height / (rect.height || 1)),
       };
     };
 
-    c.addEventListener('pointerdown', (e) => {
-      if (!cropOriginalImg) return;
-      const p = getPos(e);
+    const startDragAt = (clientX, clientY) => {
+      if (!cropOriginalImg) return false;
+      const p = getPosFromClient(clientX, clientY);
       const s = cropDisplay.scale;
       const rx = cropRect.x * s;
       const ry = cropRect.y * s;
       const rw = cropRect.w * s;
       const rh = cropRect.h * s;
-      const hit = 22;
+      const hit = 38; // 放大移动端触控热区
 
       const dist = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
       let mode = null;
@@ -927,16 +940,14 @@
       else if (dist(p.x, p.y, rx + rw, ry + rh) < hit) mode = 'se';
       else if (p.x >= rx && p.x <= rx + rw && p.y >= ry && p.y <= ry + rh) mode = 'move';
 
-      if (!mode) return;
-      e.preventDefault();
-      c.setPointerCapture(e.pointerId);
+      if (!mode) return false;
       cropDrag = { mode, startX: p.x, startY: p.y, startRect: { ...cropRect } };
-    });
+      return true;
+    };
 
-    c.addEventListener('pointermove', (e) => {
+    const moveDragAt = (clientX, clientY) => {
       if (!cropDrag || !cropOriginalImg) return;
-      e.preventDefault();
-      const p = getPos(e);
+      const p = getPosFromClient(clientX, clientY);
       const s = cropDisplay.scale;
       const dx = (p.x - cropDrag.startX) / s;
       const dy = (p.y - cropDrag.startY) / s;
@@ -968,11 +979,35 @@
         cropRect = clampCropRect({ x: nx, y: ny, w: nw, h: nh }, iw, ih);
       }
       drawCropCanvas();
-    });
+    };
 
     const endDrag = () => { cropDrag = null; };
-    c.addEventListener('pointerup', endDrag);
-    c.addEventListener('pointercancel', endDrag);
+
+    // 鼠标拖拽
+    c.addEventListener('mousedown', (e) => {
+      if (startDragAt(e.clientX, e.clientY)) e.preventDefault();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!cropDrag) return;
+      e.preventDefault();
+      moveDragAt(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', endDrag);
+
+    // 手机触控拖拽（显式 passive: false 防止页面滚动抢占手势）
+    c.addEventListener('touchstart', (e) => {
+      if (!e.touches.length) return;
+      const t = e.touches[0];
+      if (startDragAt(t.clientX, t.clientY)) e.preventDefault();
+    }, { passive: false });
+    c.addEventListener('touchmove', (e) => {
+      if (!cropDrag || !e.touches.length) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      moveDragAt(t.clientX, t.clientY);
+    }, { passive: false });
+    c.addEventListener('touchend', endDrag);
+    c.addEventListener('touchcancel', endDrag);
 
     document.querySelectorAll('#cropRatioPills button').forEach((btn) => {
       btn.addEventListener('click', () => applyCropAspect(btn.dataset.cropRatio));
