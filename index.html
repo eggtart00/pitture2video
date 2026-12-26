@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蛋挞抽卡工坊 — 图片一闪而过视频生成器</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 柔和手绘感背景装饰层 -->
+  <div class="bg-pattern-layer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 顶部毛玻璃导航栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-avatar">
+          <img src="https://rz.eggtart.club/blog/ubADITOP.webp" alt="蛋挞" />
+        </div>
+        <div class="brand-text">
+          <h1>蛋挞抽卡工坊</h1>
+          <p>一秒 30 张高清瞬闪 · 暂停截图抽卡 · 视频/图片一键导出</p>
+          <p class="brand-account">蛋挞的X账号：eggtart00000</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="status-pill" id="statusPill">0 张图片 · 30 张/秒</span>
+        <button type="button" class="btn btn-soft" id="btnPureMode" title="隐藏右侧编辑栏，纯享预览">纯享预览模式</button>
+        <button type="button" class="btn btn-primary" id="btnExportTop">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          导出视频
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体双栏工作区：左预览舞台 + 右圆角毛玻璃编辑卡片 -->
+    <main class="workspace" id="workspace">
+      <!-- 左侧：通透预览舞台 -->
+      <section class="stage">
+        <div class="canvas-mat">
+          <div class="canvas-wrapper" id="canvasWrapper" title="点击画面即可播放 / 暂停抽卡">
+            <canvas id="previewCanvas" width="1080" height="1440"></canvas>
+            <div class="pause-badge" id="pauseBadge" hidden>
+              <span>已暂停 · 可截图保存</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部悬浮毛玻璃控制胶囊 -->
+        <div class="transport-bar">
+          <div class="transport-group">
+            <button type="button" class="btn btn-primary btn-transport" id="btnPlayPause">
+              <span id="playPauseIcon">⏸</span>
+              <span id="playPauseText">暂停抽卡</span>
+            </button>
+            <button type="button" class="btn btn-soft-icon" id="btnPrevFrame" title="上一张 (←)">◀</button>
+            <button type="button" class="btn btn-soft-icon" id="btnNextFrame" title="下一张 (→)">▶</button>
+            <button type="button" class="btn btn-soft-sm" id="btnRandomPick">🎲 随机抽一张</button>
+          </div>
+
+          <div class="transport-meta">
+            <span class="frame-counter" id="frameCounter">第 0 / 0 张 · 30 fps</span>
+            <span class="dim-counter" id="dimCounter">1080 × 1440</span>
+          </div>
+
+          <div class="transport-group">
+            <button type="button" class="btn btn-soft-sm" id="btnScreenshot">📸 保存 PNG</button>
+            <button type="button" class="btn btn-soft-sm" id="btnScreenshotJpg">🖼️ 保存 JPG</button>
+            <select id="transportDuration" class="duration-select" aria-label="选择导出视频时长" title="导出视频时长">
+              <option value="5" selected>5 秒</option>
+              <option value="10">10 秒</option>
+              <option value="15">15 秒</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btnExportTransport">⬇ 导出视频</button>
+          </div>
+        </div>
+        <div class="stage-hint">点击画面或按 <strong>空格键</strong> 暂停抽卡 · 暂停时按 <strong>← / →</strong> 逐张微调</div>
+      </section>
+
+      <!-- 右侧：参考 ref2 风格的圆角毛玻璃编辑卡 -->
+      <aside class="sidebar">
+        <div class="sidebar-card">
+          <nav class="tab-nav" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="images" role="tab" aria-selected="true">
+              <span class="tab-icon">🖼️</span>图片
+            </button>
+            <button type="button" class="tab-btn" data-tab="text" role="tab" aria-selected="false">
+              <span class="tab-icon">✏️</span>文字
+            </button>
+            <button type="button" class="tab-btn" data-tab="background" role="tab" aria-selected="false">
+              <span class="tab-icon">🎨</span>风格背景
+            </button>
+            <button type="button" class="tab-btn" data-tab="frame" role="tab" aria-selected="false">
+              <span class="tab-icon">📐</span>框与导出
+            </button>
+          </nav>
+
+          <div class="tab-panels">
+            <!-- Tab 1: 图片 -->
+            <section class="tab-panel active" id="panel-images" role="tabpanel">
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>上传抽卡图片</h2>
+                  <span class="hint-badge" id="imageCountLabel">已选 0 / 100 张</span>
+                </div>
+
+                <!-- 参考 ref1 风格的柔和虚线上传框 -->
+                <label class="dropzone" id="imageDropzone" for="imageInput">
+                  <input type="file" id="imageInput" accept="image/*" multiple hidden />
+                  <div class="dropzone-plus">＋</div>
+                  <div class="dropzone-title">拖拽、点击上传多张图片</div>
+                  <div class="dropzone-sub">支持 JPG / PNG / WebP / GIF · 最多上传 100 张</div>
+                </label>
+
+                <div class="inline-actions">
+                  <button type="button" class="btn btn-sm btn-soft" id="btnAddSamplesInline">添加示例图</button>
+                  <button type="button" class="btn btn-sm btn-soft" id="btnShuffleOnce">打乱顺序</button>
+                  <button type="button" class="btn btn-sm btn-danger-soft" id="btnClearImages">清空</button>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>播放与填充方式</h2>
+                </div>
+                <div class="field-row">
+                  <label class="field-label">图片框比例</label>
+                  <div class="preset-pills frame-ratio-pills">
+                    <button type="button" class="pill-btn active" data-frame-ratio="free">自由</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="1:1">1:1</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="3:4">3:4</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="4:3">4:3</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="2:3">2:3</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="9:16">9:16</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="16:9">16:9</button>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <label class="field-label">图片填充框框方式</label>
+                  <div class="segmented" data-group="imageFit">
+                    <button type="button" class="seg-btn active" data-value="cover">铺满裁切</button>
+                    <button type="button" class="seg-btn" data-value="contain">完整显示</button>
+                  </div>
+                </div>
+                <label class="toggle-row">
+                  <span>轮播时每轮随机顺序</span>
+                  <input type="checkbox" id="chkRandomOrder" />
+                  <span class="switch"></span>
+                </label>
+                <label class="toggle-row">
+                  <span>单张图片在框内留白</span>
+                  <input type="checkbox" id="chkImageInnerPadding" />
+                  <span class="switch"></span>
+                </label>
+                <div class="field-row" id="rowInnerPaddingColor" style="display:none;">
+                  <div class="slider-header">
+                    <label>留白宽度</label>
+                    <span class="val" id="valInnerPadding">12px</span>
+                  </div>
+                  <input type="range" id="rangeInnerPadding" min="2" max="48" value="12" />
+                </div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>图片列表</h2>
+                  <span class="hint-text">悬停可调序或删除</span>
+                </div>
+                <div class="image-list" id="imageList">
+                  <div class="empty-list">还没有上传图片，先点击上方上传或加载示例卡吧～</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Tab 2: 文字 -->
+            <section class="tab-panel" id="panel-text" role="tabpanel">
+              <!-- 顶部标题 -->
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>顶部标题</h2>
+                  <label class="mini-check">
+                    <input type="checkbox" id="chkShowTitle" checked />
+                    <span>显示</span>
+                  </label>
+                </div>
+
+                <div class="field-row">
+                  <label class="field-label" for="titleText">标题文字（支持换行）</label>
+                  <textarea id="titleText" rows="2" placeholder="输入你的抽卡标题...">测测你今天的幸运签</textarea>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <label class="field-label" for="titleFont">字体风格</label>
+                    <select id="titleFont">
+                      <option value="sans">清爽黑体（无衬线）</option>
+                      <option value="boldSans">粗黑海报体</option>
+                      <option value="serif">优雅宋体（衬线）</option>
+                      <option value="kai">文艺楷体（手写感）</option>
+                      <option value="fangsong">复古仿宋</option>
+                      <option value="round">软萌圆体风格</option>
+                      <option value="mono">潮流等宽体</option>
+                      <option value="display">醒目展示体</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label" for="titleColor">文字颜色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="titleColor" value="#ffffff" />
+                      <span class="color-hex" id="titleColorHex">#ffffff</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>字号大小</label>
+                    <span class="val" id="valTitleSize">66px</span>
+                  </div>
+                  <input type="range" id="titleSize" min="24" max="150" value="66" />
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>字距</label>
+                      <span class="val" id="valTitleLetterSpacing">2px</span>
+                    </div>
+                    <input type="range" id="titleLetterSpacing" min="-4" max="24" value="2" />
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>行高</label>
+                      <span class="val" id="valTitleLineHeight">1.25</span>
+                    </div>
+                    <input type="range" id="titleLineHeight" min="0.9" max="2.0" step="0.05" value="1.25" />
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <label class="field-label">字重</label>
+                    <div class="segmented" data-group="titleWeight">
+                      <button type="button" class="seg-btn" data-value="400">常规</button>
+                      <button type="button" class="seg-btn" data-value="600">偏粗</button>
+                      <button type="button" class="seg-btn active" data-value="800">加粗</button>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label">对齐</label>
+                    <div class="segmented" data-group="titleAlign">
+                      <button type="button" class="seg-btn" data-value="left">左</button>
+                      <button type="button" class="seg-btn active" data-value="center">中</button>
+                      <button type="button" class="seg-btn" data-value="right">右</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>标题垂直位置</label>
+                    <span class="val" id="valTitleY">13%</span>
+                  </div>
+                  <input type="range" id="titleY" min="4" max="40" value="13" />
+                </div>
+
+                <label class="toggle-row">
+                  <span>标题描边</span>
+                  <input type="checkbox" id="chkTitleStroke" />
+                  <span class="switch"></span>
+                </label>
+                <div class="grid-2 sub-options" id="titleStrokeOptions" style="display:none;">
+                  <div class="field-row">
+                    <label class="field-label">描边颜色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="titleStrokeColor" value="#3d2430" />
+                      <span class="color-hex" id="titleStrokeColorHex">#3d2430</span>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>粗细</label>
+                      <span class="val" id="valTitleStrokeWidth">6px</span>
+                    </div>
+                    <input type="range" id="titleStrokeWidth" min="1" max="20" value="6" />
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <span>标题文字阴影</span>
+                  <input type="checkbox" id="chkTitleShadow" />
+                  <span class="switch"></span>
+                </label>
+
+                <div class="divider"></div>
+
+                <!-- 标题方框背景 -->
+                <label class="toggle-row highlight-toggle">
+                  <span><strong>在标题底下添加方框背景</strong></span>
+                  <input type="checkbox" id="chkTitleBox" checked />
+                  <span class="switch"></span>
+                </label>
+
+                <div class="sub-options" id="titleBoxOptions">
+                  <div class="grid-2">
+                    <div class="field-row">
+                      <label class="field-label">方框颜色</label>
+                      <div class="color-input-wrap">
+                        <input type="color" id="titleBoxColor" value="#eb6e82" />
+                        <span class="color-hex" id="titleBoxColorHex">#eb6e82</span>
+                      </div>
+                    </div>
+                    <div class="field-row">
+                      <div class="slider-header">
+                        <label>不透明度</label>
+                        <span class="val" id="valTitleBoxOpacity">95%</span>
+                      </div>
+                      <input type="range" id="titleBoxOpacity" min="10" max="100" value="95" />
+                    </div>
+                  </div>
+                  <div class="grid-2">
+                    <div class="field-row">
+                      <div class="slider-header">
+                        <label>左右留白</label>
+                        <span class="val" id="valTitleBoxPadX">44px</span>
+                      </div>
+                      <input type="range" id="titleBoxPadX" min="8" max="100" value="44" />
+                    </div>
+                    <div class="field-row">
+                      <div class="slider-header">
+                        <label>上下留白</label>
+                        <span class="val" id="valTitleBoxPadY">20px</span>
+                      </div>
+                      <input type="range" id="titleBoxPadY" min="6" max="60" value="20" />
+                    </div>
+                  </div>
+                  <div class="grid-2">
+                    <div class="field-row">
+                      <div class="slider-header">
+                        <label>圆角</label>
+                        <span class="val" id="valTitleBoxRadius">28px</span>
+                      </div>
+                      <input type="range" id="titleBoxRadius" min="0" max="80" value="28" />
+                    </div>
+                    <div class="field-row">
+                      <div class="slider-header">
+                        <label>边框粗细</label>
+                        <span class="val" id="valTitleBoxBorderWidth">0px</span>
+                      </div>
+                      <input type="range" id="titleBoxBorderWidth" min="0" max="12" value="0" />
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label">方框边框颜色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="titleBoxBorderColor" value="#ffffff" />
+                      <span class="color-hex" id="titleBoxBorderColorHex">#ffffff</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 底部语 -->
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>底部语</h2>
+                  <label class="mini-check">
+                    <input type="checkbox" id="chkShowFooter" checked />
+                    <span>显示</span>
+                  </label>
+                </div>
+
+                <div class="field-row">
+                  <label class="field-label" for="footerText">底部文案（支持换行）</label>
+                  <textarea id="footerText" rows="2" placeholder="输入底部提示语...">暂停或截图，看看你抽中了什么~</textarea>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <label class="field-label" for="footerFont">字体风格</label>
+                    <select id="footerFont">
+                      <option value="sans">清爽黑体（无衬线）</option>
+                      <option value="boldSans">粗黑海报体</option>
+                      <option value="serif">优雅宋体（衬线）</option>
+                      <option value="kai">文艺楷体（手写感）</option>
+                      <option value="fangsong">复古仿宋</option>
+                      <option value="round">软萌圆体风格</option>
+                      <option value="mono">潮流等宽体</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label" for="footerColor">文字颜色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="footerColor" value="#6e4b52" />
+                      <span class="color-hex" id="footerColorHex">#6e4b52</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>字号大小</label>
+                      <span class="val" id="valFooterSize">34px</span>
+                    </div>
+                    <input type="range" id="footerSize" min="18" max="90" value="34" />
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>垂直位置</label>
+                      <span class="val" id="valFooterY">89%</span>
+                    </div>
+                    <input type="range" id="footerY" min="60" max="96" value="89" />
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <span>底部语加方框背景</span>
+                  <input type="checkbox" id="chkFooterBox" checked />
+                  <span class="switch"></span>
+                </label>
+                <div class="grid-2 sub-options" id="footerBoxOptions">
+                  <div class="field-row">
+                    <label class="field-label">方框颜色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="footerBoxColor" value="#f5dfe0" />
+                      <span class="color-hex" id="footerBoxColorHex">#f5dfe0</span>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>不透明度</label>
+                      <span class="val" id="valFooterBoxOpacity">85%</span>
+                    </div>
+                    <input type="range" id="footerBoxOpacity" min="10" max="100" value="85" />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Tab 3: 风格背景 -->
+            <section class="tab-panel" id="panel-background" role="tabpanel">
+              <!-- 参考 ref2 的视觉主题皮肤 -->
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>视觉主题皮肤</h2>
+                  <span class="hint-text">一键切换整套配色</span>
+                </div>
+                <div class="skin-grid" id="skinGrid"></div>
+              </div>
+
+              <div class="section-block">
+                <div class="section-head">
+                  <h2>背景类型</h2>
+                </div>
+                <div class="segmented seg-4" data-group="bgMode">
+                  <button type="button" class="seg-btn" data-value="solid">纯色</button>
+                  <button type="button" class="seg-btn" data-value="gradient">渐变</button>
+                  <button type="button" class="seg-btn active" data-value="pattern">花纹</button>
+                  <button type="button" class="seg-btn" data-value="image">图片</button>
+                </div>
+              </div>
+
+              <!-- 纯色 -->
+              <div class="section-block bg-section" id="bg-solid" style="display:none;">
+                <h2>纯色背景</h2>
+                <div class="field-row">
+                  <label class="field-label">自定义颜色</label>
+                  <div class="color-input-wrap">
+                    <input type="color" id="bgSolidColor" value="#fff1ed" />
+                    <span class="color-hex" id="bgSolidColorHex">#fff1ed</span>
+                  </div>
+                </div>
+                <div class="swatch-grid" id="solidSwatches"></div>
+              </div>
+
+              <!-- 渐变 -->
+              <div class="section-block bg-section" id="bg-gradient" style="display:none;">
+                <h2>渐变背景</h2>
+                <div class="gradient-grid" id="gradientSwatches"></div>
+                <div class="grid-2" style="margin-top:12px;">
+                  <div class="field-row">
+                    <label class="field-label">起始色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="bgGradStart" value="#ffecd2" />
+                      <span class="color-hex" id="bgGradStartHex">#ffecd2</span>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label">结束色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="bgGradEnd" value="#fcb69f" />
+                      <span class="color-hex" id="bgGradEndHex">#fcb69f</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>渐变角度</label>
+                    <span class="val" id="valGradAngle">135°</span>
+                  </div>
+                  <input type="range" id="bgGradAngle" min="0" max="360" value="135" />
+                </div>
+              </div>
+
+              <!-- 花纹 -->
+              <div class="section-block bg-section" id="bg-pattern">
+                <h2>花纹风格</h2>
+                <div class="preset-pills" data-group="bgPatternType">
+                  <button type="button" class="pill-btn active" data-value="dots">波点</button>
+                  <button type="button" class="pill-btn" data-value="grid">网格</button>
+                  <button type="button" class="pill-btn" data-value="stripes">斜纹</button>
+                  <button type="button" class="pill-btn" data-value="stars">星光</button>
+                  <button type="button" class="pill-btn" data-value="checker">格纹</button>
+                  <button type="button" class="pill-btn" data-value="glow">光晕</button>
+                </div>
+                <div class="grid-2" style="margin-top:12px;">
+                  <div class="field-row">
+                    <label class="field-label">底色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="bgPatternBase" value="#fcf2ee" />
+                      <span class="color-hex" id="bgPatternBaseHex">#fcf2ee</span>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label">花纹色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="bgPatternFg" value="#f2bcc3" />
+                      <span class="color-hex" id="bgPatternFgHex">#f2bcc3</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>花纹密度</label>
+                      <span class="val" id="valPatternScale">1.0</span>
+                    </div>
+                    <input type="range" id="bgPatternScale" min="0.5" max="2.5" step="0.1" value="1.0" />
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>不透明度</label>
+                      <span class="val" id="valPatternOpacity">40%</span>
+                    </div>
+                    <input type="range" id="bgPatternOpacity" min="5" max="100" value="40" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- 背景图片 -->
+              <div class="section-block bg-section" id="bg-image" style="display:none;">
+                <div class="section-head">
+                  <h2>自定义背景图</h2>
+                  <button type="button" class="btn btn-mini" id="btnClearBgImage" style="display:none;">清除</button>
+                </div>
+                <label class="dropzone dropzone-sm" for="bgImageInput">
+                  <input type="file" id="bgImageInput" accept="image/*" hidden />
+                  <div class="dropzone-title" id="bgImageLabel">📁 上传本地背景图片</div>
+                  <div class="dropzone-sub">上传后可调节模糊和压暗遮罩</div>
+                </label>
+                <div class="url-input-row">
+                  <input type="text" id="bgImageUrl" placeholder="或粘贴图片链接（https://...）" />
+                  <button type="button" class="btn btn-primary btn-sm" id="btnApplyBgUrl">应用</button>
+                </div>
+                <div class="field-row" style="margin-top:10px;">
+                  <div class="slider-header">
+                    <label>背景模糊</label>
+                    <span class="val" id="valBgBlur">0px</span>
+                  </div>
+                  <input type="range" id="bgImageBlur" min="0" max="30" value="0" />
+                </div>
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>压暗遮罩</label>
+                    <span class="val" id="valBgOverlay">18%</span>
+                  </div>
+                  <input type="range" id="bgImageOverlay" min="0" max="80" value="18" />
+                </div>
+              </div>
+
+              <!-- 质感装饰 -->
+              <div class="section-block">
+                <h2>画面质感</h2>
+                <label class="toggle-row">
+                  <span>添加柔和暗角</span>
+                  <input type="checkbox" id="chkBgVignette" />
+                  <span class="switch"></span>
+                </label>
+                <label class="toggle-row">
+                  <span>四角点缀装饰边框</span>
+                  <input type="checkbox" id="chkBgDecorFrame" />
+                  <span class="switch"></span>
+                </label>
+              </div>
+            </section>
+
+            <!-- Tab 4: 框与导出 -->
+            <section class="tab-panel" id="panel-frame" role="tabpanel">
+              <div class="section-block">
+                <h2>画幅比例</h2>
+                <div class="ratio-cards" data-group="aspectRatio">
+                  <button type="button" class="ratio-card active" data-value="3:4">
+                    <strong>3:4 竖版</strong>
+                    <small>小红书爆款标准</small>
+                  </button>
+                  <button type="button" class="ratio-card" data-value="1:1">
+                    <strong>1:1 方形</strong>
+                    <small>简约方形封面</small>
+                  </button>
+                  <button type="button" class="ratio-card" data-value="9:16">
+                    <strong>9:16 全屏</strong>
+                    <small>抖音/快手竖版</small>
+                  </button>
+                </div>
+              </div>
+
+              <div class="section-block">
+                <h2>图片框框样式</h2>
+                <div class="field-row">
+                  <label class="field-label">图片框比例</label>
+                  <div class="preset-pills frame-ratio-pills">
+                    <button type="button" class="pill-btn active" data-frame-ratio="free">自由</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="1:1">1:1</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="3:4">3:4</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="4:3">4:3</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="2:3">2:3</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="9:16">9:16</button>
+                    <button type="button" class="pill-btn" data-frame-ratio="16:9">16:9</button>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <label class="field-label">边框预设</label>
+                  <div class="preset-pills" id="framePresets">
+                  <button type="button" class="pill-btn active" data-frame="white">奶油白框</button>
+                  <button type="button" class="pill-btn" data-frame="minimal">极简无框</button>
+                  <button type="button" class="pill-btn" data-frame="dark">酷黑画框</button>
+                  <button type="button" class="pill-btn" data-frame="gold">金边奢华</button>
+                  <button type="button" class="pill-btn" data-frame="neon">霓虹发光</button>
+                  </div>
+                </div>
+
+                <div class="grid-2" style="margin-top:12px;">
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>框宽度</label>
+                      <span class="val" id="valFrameWidth">76%</span>
+                    </div>
+                    <input type="range" id="frameWidthPct" min="40" max="94" value="76" />
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>框高度</label>
+                      <span class="val" id="valFrameHeight">56%</span>
+                    </div>
+                    <input type="range" id="frameHeightPct" min="28" max="78" value="56" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>框垂直位置</label>
+                    <span class="val" id="valFrameY">51%</span>
+                  </div>
+                  <input type="range" id="frameY" min="28" max="74" value="51" />
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>圆角</label>
+                      <span class="val" id="valFrameRadius">28px</span>
+                    </div>
+                    <input type="range" id="frameRadius" min="0" max="120" value="28" />
+                  </div>
+                  <div class="field-row">
+                    <div class="slider-header">
+                      <label>边框粗细</label>
+                      <span class="val" id="valFrameBorderWidth">14px</span>
+                    </div>
+                    <input type="range" id="frameBorderWidth" min="0" max="40" value="14" />
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <label class="field-label">边框颜色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="frameBorderColor" value="#ffffff" />
+                      <span class="color-hex" id="frameBorderColorHex">#ffffff</span>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label">框内底色</label>
+                    <div class="color-input-wrap">
+                      <input type="color" id="frameBgColor" value="#fff5f2" />
+                      <span class="color-hex" id="frameBgColorHex">#fff5f2</span>
+                    </div>
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <span>框框立体阴影</span>
+                  <input type="checkbox" id="chkFrameShadow" checked />
+                  <span class="switch"></span>
+                </label>
+              </div>
+
+              <div class="section-block">
+                <h2>节奏与视频导出</h2>
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>轮播速度（每秒切换张数）</label>
+                    <span class="val" id="valFps">30 张/秒</span>
+                  </div>
+                  <input type="range" id="fpsRange" min="5" max="60" value="30" />
+                  <div class="preset-pills" style="margin-top:6px;">
+                    <button type="button" class="pill-btn fps-quick" data-fps="15">15张/秒</button>
+                    <button type="button" class="pill-btn fps-quick" data-fps="24">24张/秒</button>
+                    <button type="button" class="pill-btn fps-quick active" data-fps="30">30张/秒</button>
+                    <button type="button" class="pill-btn fps-quick" data-fps="60">60张/秒</button>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="slider-header">
+                    <label>导出视频时长</label>
+                    <span class="val" id="valDuration">5 秒（共 150 帧）</span>
+                  </div>
+                  <input type="range" id="durationRange" min="1" max="20" value="5" />
+                  <div class="preset-pills" style="margin-top:6px;">
+                    <button type="button" class="pill-btn duration-quick active" data-duration="5">5 秒</button>
+                    <button type="button" class="pill-btn duration-quick" data-duration="10">10 秒</button>
+                    <button type="button" class="pill-btn duration-quick" data-duration="15">15 秒</button>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field-row">
+                    <label class="field-label">导出清晰度</label>
+                    <div class="segmented" data-group="resolution">
+                      <button type="button" class="seg-btn" data-value="720">720P</button>
+                      <button type="button" class="seg-btn active" data-value="1080">1080P</button>
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label class="field-label">输出格式</label>
+                    <select id="exportFormat">
+                      <option value="mp4" selected>MP4（H.264 通用）</option>
+                      <option value="auto">自动（优先 MP4）</option>
+                      <option value="webm">WebM（兼容备用）</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-block" id="btnExportPanel">
+                  生成并导出视频
+                </button>
+                <p class="export-note" id="exportSupportNote">
+                  使用逐帧精确渲染导出，保证 1 秒 30 张不掉帧，暂停截图清晰不糊。
+                </p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 导出进度弹窗 -->
+  <div class="modal-backdrop" id="exportModal" hidden>
+    <div class="modal-card">
+      <h3 id="exportModalTitle">正在逐帧渲染视频...</h3>
+      <p id="exportModalDesc">请不要关闭此页面，正在确保每一帧准确切换。</p>
+      <div class="progress-track">
+        <div class="progress-bar" id="exportProgressBar" style="width: 0%;"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="exportProgressText">0 / 150 帧</span>
+        <span id="exportProgressPct">0%</span>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-soft" id="btnCancelExport">取消导出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="mp4-muxer-mini.js"></script>
+  <script src="renderer.js"></script>
+  <script src="exporter.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
