@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>蛋挞抽卡工坊 — 图片一闪而过视频生成器</title>
-  <link rel="stylesheet" href="styles.css?v=20261226-3" />
+  <link rel="stylesheet" href="styles.css?v=20261226-4" />
 </head>
 <body>
   <!-- 柔和手绘感背景装饰层 -->
@@ -64,15 +64,19 @@
             <span class="dim-counter" id="dimCounter">1080 × 1440</span>
           </div>
 
-          <div class="transport-group">
-            <button type="button" class="btn btn-soft-sm" id="btnScreenshot">📸 保存 PNG</button>
-            <button type="button" class="btn btn-soft-sm" id="btnScreenshotJpg">🖼️ 保存 JPG</button>
-            <select id="transportDuration" class="duration-select" aria-label="选择导出视频时长" title="导出视频时长">
-              <option value="5" selected>5 秒</option>
-              <option value="10">10 秒</option>
-              <option value="15">15 秒</option>
-            </select>
-            <button type="button" class="btn btn-primary btn-sm" id="btnExportTransport">⬇ 导出视频</button>
+          <div class="transport-group transport-export-stack">
+            <div class="transport-row">
+              <button type="button" class="btn btn-soft-sm" id="btnScreenshot">📸 保存 PNG</button>
+              <button type="button" class="btn btn-soft-sm" id="btnScreenshotJpg">🖼️ 保存 JPG</button>
+            </div>
+            <div class="transport-row">
+              <select id="transportDuration" class="duration-select" aria-label="选择导出视频时长" title="导出视频时长">
+                <option value="5" selected>5 秒</option>
+                <option value="10">10 秒</option>
+                <option value="15">15 秒</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="btnExportTransport">⬇ 导出视频</button>
+            </div>
           </div>
         </div>
         <div class="stage-hint">点击画面或按 <strong>空格键</strong> 暂停抽卡 · 暂停时按 <strong>← / →</strong> 逐张微调</div>
