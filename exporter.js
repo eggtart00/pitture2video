@@ -1,31 +1,37 @@
 /**
- * 瞬闪抽卡工坊 — 逐帧视频导出器
- * 优先使用 WebCodecs VideoEncoder + MiniMp4Muxer 精确输出 30fps H.264 MP4（零掉帧）。
- * 在不支持 WebCodecs H.264 的浏览器中自动回退到 MediaRecorder WebM。
+ * 蛋挞抽卡工坊 — 逐帧视频导出器（PC + 移动端全兼容）
+ * 策略顺序：
+ * 1. WebCodecs VideoEncoder + MiniMp4Muxer（精确逐帧 H.264 MP4，PC Chrome/Edge 首选）
+ * 2. MediaRecorder 原生 MP4（iOS Safari / 新版移动端浏览器支持直接录制 MP4）
+ * 3. MediaRecorder WebM（自动回退兼容）
  */
 (function (global) {
   'use strict';
+
+  function isMobileDevice() {
+    return /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent || '');
+  }
 
   async function findSupportedH264Config(width, height, fps) {
     if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
       return null;
     }
     const codecs = [
-      'avc1.640033', // High Profile Level 5.1 (1080p 60fps)
-      'avc1.4d0033', // Main Profile Level 5.1
-      'avc1.4d002a', // Main Profile Level 4.2 (1080p 30fps)
-      'avc1.640028', // High Profile Level 4.0
-      'avc1.42002a', // Baseline Level 4.2
-      'avc1.420028', // Baseline Level 4.0
-      'avc1.42E01F', // Baseline Level 3.1 (720p)
+      'avc1.42E01F', // Baseline Level 3.1（移动端兼容性最好）
       'avc1.42001f',
+      'avc1.420028', // Baseline Level 4.0
+      'avc1.4d002a', // Main Level 4.2
+      'avc1.640028', // High Level 4.0
+      'avc1.42002a',
+      'avc1.4d0033', // Main Level 5.1
+      'avc1.640033', // High Level 5.1
     ];
-    const bitrate = width >= 1080 ? 8_000_000 : 5_000_000;
+    const bitrate = width >= 1080 ? 7_000_000 : 4_000_000;
     const strategies = [
       { avc: { format: 'avc' }, latencyMode: 'quality' },
       { avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
-      { avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-software' },
       { avc: { format: 'avc' } },
+      { avc: { format: 'annexb' } },
     ];
 
     for (const extra of strategies) {
@@ -44,11 +50,36 @@
             return res.config || config;
           }
         } catch (_) {
-          // 尝试下一个配置
+          // 尝试下一组参数
         }
       }
     }
     return null;
+  }
+
+  function findMediaRecorderMime(preferMp4) {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+      return '';
+    }
+    const mp4Candidates = [
+      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4;codecs=avc1.42E01F',
+      'video/mp4;codecs=avc1',
+      'video/mp4;codecs=h264',
+      'video/mp4',
+    ];
+    const webmCandidates = [
+      'video/webm;codecs=vp8',
+      'video/webm;codecs=vp9',
+      'video/webm',
+    ];
+    const list = preferMp4 ? mp4Candidates : [...mp4Candidates, ...webmCandidates];
+    for (const c of list) {
+      try {
+        if (MediaRecorder.isTypeSupported(c)) return c;
+      } catch (_) {}
+    }
+    return '';
   }
 
   function buildFrameSequence(images, totalFrames, randomOrder) {
@@ -85,10 +116,10 @@
     return sequence;
   }
 
-  async function exportMp4({ width, height, fps, durationSec, state, images, bgImageEl, onProgress, isCancelled }) {
+  async function exportWebCodecsMp4({ width, height, fps, durationSec, state, images, bgImageEl, onProgress, isCancelled }) {
     const config = await findSupportedH264Config(width, height, fps);
     if (!config) {
-      throw new Error('当前浏览器不支持 H.264 MP4 硬/软编码');
+      throw new Error('NO_WEBCODECS_H264');
     }
 
     const totalFrames = Math.max(1, Math.round(fps * durationSec));
@@ -117,7 +148,6 @@
     encoder.configure(config);
 
     const frameDurationUs = Math.round(1_000_000 / fps);
-    // 每隔约 0.5 秒或至少 15 帧插一个关键帧，方便暂停拖动定位清晰不糊
     const keyFrameInterval = Math.max(1, Math.min(30, Math.round(fps / 2)));
 
     for (let i = 0; i < totalFrames; i++) {
@@ -138,8 +168,7 @@
         duration: frameDurationUs,
       });
 
-      // 防止编码队列积压过多内存
-      while (encoder.encodeQueueSize > 8) {
+      while (encoder.encodeQueueSize > 6) {
         await new Promise((r) => setTimeout(r, 4));
       }
 
@@ -147,7 +176,6 @@
       videoFrame.close();
 
       if (onProgress) onProgress(i + 1, totalFrames);
-      // 定期让出主线程保证进度条流畅刷新
       if (i % 3 === 0) {
         await new Promise((r) => setTimeout(r, 0));
       }
@@ -158,10 +186,17 @@
 
     if (encodeError) throw encodeError;
     const blob = muxer.finalize();
-    return { blob, ext: 'mp4', mime: 'video/mp4' };
+    if (!blob || blob.size < 1024) {
+      throw new Error('MP4_EMPTY');
+    }
+    return { blob, ext: 'mp4', mime: 'video/mp4', engine: 'WebCodecs MP4' };
   }
 
-  async function exportWebm({ width, height, fps, durationSec, state, images, bgImageEl, onProgress, isCancelled }) {
+  async function exportMediaRecorder({ width, height, fps, durationSec, state, images, bgImageEl, preferMp4, onProgress, isCancelled }) {
+    if (typeof HTMLCanvasElement === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+      throw new Error('当前浏览器不支持视频录制，请使用 Safari 或 Chrome 浏览器打开');
+    }
+
     const totalFrames = Math.max(1, Math.round(fps * durationSec));
     const frameSequence = buildFrameSequence(images, totalFrames, state.randomOrder);
     const canvas = document.createElement('canvas');
@@ -169,28 +204,28 @@
     canvas.height = height;
     const ctx = canvas.getContext('2d', { alpha: false });
 
-    const candidates = [
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm',
-    ];
-    let mimeType = '';
-    for (const c of candidates) {
-      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c)) {
-        mimeType = c;
-        break;
-      }
-    }
+    // 先画一帧，确保流有首帧内容（移动端 Safari 关键）
+    const firstImg = images[frameSequence[0]];
+    global.CardRenderer.renderFrame(ctx, width, height, state, firstImg ? firstImg.img : null, bgImageEl);
+
+    const mimeType = findMediaRecorderMime(preferMp4);
     if (!mimeType) {
-      throw new Error('当前浏览器不支持 MediaRecorder 视频录制');
+      throw new Error('当前浏览器不支持录制该视频格式，请尝试切换输出格式为「自动」');
     }
 
-    const stream = canvas.captureStream(0);
-    const videoTrack = stream.getVideoTracks()[0];
-    const recorder = new MediaRecorder(stream, {
-      mimeType,
-      videoBitsPerSecond: width >= 1080 ? 8_000_000 : 5_000_000,
-    });
+    const stream = canvas.captureStream(fps);
+    const videoTrack = stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    const useManualFrame = videoTrack && typeof videoTrack.requestFrame === 'function';
+
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: width >= 1080 ? 6_000_000 : 3_500_000,
+      });
+    } catch (_) {
+      recorder = new MediaRecorder(stream, { mimeType });
+    }
 
     const chunks = [];
     recorder.ondataavailable = (e) => {
@@ -198,24 +233,27 @@
     };
 
     const donePromise = new Promise((resolve, reject) => {
-      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+      recorder.onstop = () => {
+        const finalType = mimeType.includes('mp4') ? 'video/mp4' : (mimeType.split(';')[0] || 'video/webm');
+        resolve(new Blob(chunks, { type: finalType }));
+      };
       recorder.onerror = (e) => reject(e.error || new Error('录制失败'));
     });
 
-    recorder.start();
+    recorder.start(250);
 
     const intervalMs = 1000 / fps;
     const startTime = performance.now();
 
     for (let i = 0; i < totalFrames; i++) {
       if (isCancelled()) {
-        recorder.stop();
+        try { recorder.stop(); } catch (_) {}
         throw new Error('EXPORT_CANCELLED');
       }
       const imgObj = images[frameSequence[i]];
       global.CardRenderer.renderFrame(ctx, width, height, state, imgObj ? imgObj.img : null, bgImageEl);
-      if (videoTrack && typeof videoTrack.requestFrame === 'function') {
-        videoTrack.requestFrame();
+      if (useManualFrame) {
+        try { videoTrack.requestFrame(); } catch (_) {}
       }
       if (onProgress) onProgress(i + 1, totalFrames);
 
@@ -223,33 +261,82 @@
       const wait = targetTime - performance.now();
       if (wait > 0) {
         await new Promise((r) => setTimeout(r, wait));
+      } else if (i % 4 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
       }
     }
 
-    recorder.stop();
+    await new Promise((r) => setTimeout(r, 120));
+    try { recorder.stop(); } catch (_) {}
     const blob = await donePromise;
-    return { blob, ext: 'webm', mime: mimeType };
+    if (!blob || blob.size < 512) {
+      throw new Error('导出的视频为空，请尝试使用系统自带 Safari 或 Chrome 浏览器重试');
+    }
+    const isMp4 = mimeType.includes('mp4');
+    return {
+      blob,
+      ext: isMp4 ? 'mp4' : 'webm',
+      mime: isMp4 ? 'video/mp4' : 'video/webm',
+      engine: isMp4 ? 'MediaRecorder MP4' : 'MediaRecorder WebM',
+    };
   }
 
   async function exportVideo(options) {
-    const mode = options.format || 'auto';
+    const mode = options.format || 'mp4';
+
     if (mode === 'webm') {
-      return exportWebm(options);
+      return exportMediaRecorder({ ...options, preferMp4: false });
     }
-    if (mode === 'mp4') {
-      return exportMp4(options);
+
+    // 手机端如果 1080P 失败，自动降级到 720P 提高兼容性
+    const attempts = isMobileDevice() && options.width > 720
+      ? [
+          { w: options.width, h: options.height },
+          { w: 720, h: Math.round((720 * options.height) / options.width / 2) * 2 },
+        ]
+      : [{ w: options.width, h: options.height }];
+
+    let lastErr = null;
+
+    // 1. 先尝试 WebCodecs MP4
+    for (const dim of attempts) {
+      try {
+        return await exportWebCodecsMp4({ ...options, width: dim.w, height: dim.h });
+      } catch (err) {
+        if (err && err.message === 'EXPORT_CANCELLED') throw err;
+        lastErr = err;
+      }
     }
-    // auto: 优先 MP4，失败则自动回退到 WebM
+
+    // 2. 回退到 MediaRecorder 原生 MP4（iOS Safari 等）
+    for (const dim of attempts) {
+      try {
+        return await exportMediaRecorder({ ...options, width: dim.w, height: dim.h, preferMp4: true });
+      } catch (err) {
+        if (err && err.message === 'EXPORT_CANCELLED') throw err;
+        lastErr = err;
+      }
+    }
+
+    // 3. 若允许自动回退，再尝试 WebM
+    if (mode === 'auto') {
+      return exportMediaRecorder({ ...options, preferMp4: false });
+    }
+
+    // mp4 模式下最后也尝试一下 WebM 兜底并告知用户
     try {
-      return await exportMp4(options);
+      const res = await exportMediaRecorder({ ...options, preferMp4: false });
+      return res;
     } catch (err) {
       if (err && err.message === 'EXPORT_CANCELLED') throw err;
-      return await exportWebm(options);
+      throw lastErr || err;
     }
   }
 
   global.VideoExporter = {
     exportVideo,
     findSupportedH264Config,
+    findMediaRecorderMime,
+    isMobileDevice,
   };
 })(window);
