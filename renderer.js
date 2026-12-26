@@ -639,6 +639,8 @@
         id: `sample-${Date.now()}-${i}`,
         name: `${card.badge}_${card.title}.png`,
         src: dataUrl,
+        originalSrc: dataUrl,
+        isSample: true,
         img,
       });
     }
