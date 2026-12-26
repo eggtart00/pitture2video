@@ -365,6 +365,19 @@ html, body {
   gap: 6px;
 }
 
+.transport-export-stack {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
 .btn-transport {
   border-radius: 99px;
   padding: 8px 16px;
