@@ -57,7 +57,7 @@
         footerBoxOpacity: 85,
         frameBorderWidth: 14,
         frameBorderColor: '#ffffff',
-        frameBgColor: '#fff5f2',
+        frameBgColor: '#ffffff',
         framePreset: 'white',
         frameShadow: true,
       },
@@ -270,7 +270,7 @@
     frameRadius: 28,
     frameBorderWidth: 14,
     frameBorderColor: '#ffffff',
-    frameBgColor: '#fff5f2',
+    frameBgColor: '#ffffff',
     frameShadow: true,
   };
 
@@ -1048,10 +1048,23 @@
       const newImg = await window.CardRenderer.loadImage(dataUrl);
       item.src = dataUrl;
       item.img = newImg;
+      // 裁剪后默认用「完整留白」并把框内底色设为纯白色，多余比例以白色填充
+      state.imageFit = 'contain';
+      state.frameBgColor = '#ffffff';
+      const fitGroup = document.querySelector('[data-group="imageFit"]');
+      if (fitGroup) {
+        fitGroup.querySelectorAll('button').forEach((b) => {
+          b.classList.toggle('active', b.dataset.value === 'contain');
+        });
+      }
+      if ($('frameBgColor')) {
+        $('frameBgColor').value = '#ffffff';
+        $('frameBgColorHex').textContent = '#ffffff';
+      }
       renderImageList();
       renderCurrent();
       closeCropModal();
-      showToast('裁剪已应用');
+      showToast('裁剪已应用（多余比例已用白色填充）');
     });
 
     window.addEventListener('resize', () => {
