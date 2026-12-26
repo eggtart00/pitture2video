@@ -283,6 +283,8 @@
   let lastSwitchTime = 0;
   let exportCancelled = false;
   let toastTimer = null;
+  let lastExportUrl = null;
+  let lastExportFile = null;
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('previewCanvas');
@@ -423,6 +425,7 @@
       card.innerHTML = `
         <img src="${item.src}" alt="${item.name}" loading="lazy" />
         <span class="thumb-index">${idx + 1}</span>
+        <span class="thumb-crop-badge">点击裁剪</span>
         <button type="button" class="thumb-remove" title="删除">×</button>
         <div class="thumb-move">
           <button type="button" class="move-left" title="前移">‹</button>
@@ -436,6 +439,7 @@
         renderCurrent();
         updateStatusText();
         highlightActiveThumb();
+        openCropModal(idx);
       });
       card.querySelector('.thumb-remove').addEventListener('click', () => {
         images.splice(idx, 1);
@@ -468,6 +472,15 @@
       showToast('请选择有效的图片文件（JPG / PNG / WebP / GIF）');
       return;
     }
+
+    // 添加自定义图片时，自动去掉默认示例占位图
+    const hadSampleOnly = images.length > 0 && images.every((img) => img.isSample);
+    const hasAnySample = images.some((img) => img.isSample);
+    if (hasAnySample) {
+      images = images.filter((img) => !img.isSample);
+      if (hadSampleOnly) currentIndex = 0;
+    }
+
     const remaining = MAX_IMAGES - images.length;
     if (remaining <= 0) {
       showToast(`最多只能上传 ${MAX_IMAGES} 张图片，请先删除部分图片后再添加`, 3000);
@@ -484,6 +497,8 @@
           id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           name: file.name,
           src,
+          originalSrc: src,
+          isSample: false,
           img,
         });
         added++;
@@ -492,13 +507,14 @@
       }
     }
     if (added > 0) {
+      if (currentIndex >= images.length) currentIndex = 0;
       renderImageList();
       renderCurrent();
       showToast(
         truncated
-          ? `已达上限 ${MAX_IMAGES} 张，本次成功添加 ${added} 张（其余已自动忽略）`
-          : `成功添加 ${added} 张图片`,
-        truncated ? 3200 : 2200
+          ? `已自动移除示例图，成功添加 ${added} 张（已达上限 ${MAX_IMAGES} 张）`
+          : (hasAnySample ? `已移除默认占位图，成功添加 ${added} 张图片` : `成功添加 ${added} 张图片`),
+        truncated ? 3200 : 2400
       );
       if (!isPlaying && images.length > 1) setPlaying(true);
     }
@@ -737,7 +753,292 @@
     });
   }
 
+  // === 图片裁剪弹窗（支持鼠标与手机触控拖拽） ===
+  let cropTargetIndex = -1;
+  let cropOriginalImg = null;
+  let cropRatio = 'free';
+  // cropRect 保存相对原始图片像素的矩形：{ x, y, w, h }
+  let cropRect = { x: 0, y: 0, w: 100, h: 100 };
+  let cropDrag = null; // { mode: 'move'|'nw'|'ne'|'sw'|'se', startX, startY, startRect }
+  let cropDisplay = { ox: 0, oy: 0, scale: 1 };
+
+  function clampCropRect(rect, imgW, imgH) {
+    const minSize = 40;
+    let { x, y, w, h } = rect;
+    w = Math.max(minSize, Math.min(w, imgW));
+    h = Math.max(minSize, Math.min(h, imgH));
+    x = Math.max(0, Math.min(x, imgW - w));
+    y = Math.max(0, Math.min(y, imgH - h));
+    return { x, y, w, h };
+  }
+
+  function applyCropAspect(ratio) {
+    cropRatio = ratio;
+    document.querySelectorAll('#cropRatioPills button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cropRatio === ratio);
+    });
+    if (!cropOriginalImg) return;
+    const iw = cropOriginalImg.naturalWidth || cropOriginalImg.width;
+    const ih = cropOriginalImg.naturalHeight || cropOriginalImg.height;
+    if (ratio === 'free') {
+      drawCropCanvas();
+      return;
+    }
+    const [rw, rh] = ratio.split(':').map(Number);
+    const target = rw / rh;
+    let w = iw;
+    let h = w / target;
+    if (h > ih) {
+      h = ih;
+      w = h * target;
+    }
+    cropRect = { x: (iw - w) / 2, y: (ih - h) / 2, w, h };
+    drawCropCanvas();
+  }
+
+  function drawCropCanvas() {
+    if (!cropOriginalImg) return;
+    const c = $('cropCanvas');
+    const stage = $('cropStage');
+    const iw = cropOriginalImg.naturalWidth || cropOriginalImg.width;
+    const ih = cropOriginalImg.naturalHeight || cropOriginalImg.height;
+    const maxW = Math.max(200, stage.clientWidth - 16);
+    const maxH = Math.max(200, stage.clientHeight - 16);
+    const scale = Math.min(maxW / iw, maxH / ih);
+    const dw = Math.round(iw * scale);
+    const dh = Math.round(ih * scale);
+
+    c.width = dw;
+    c.height = dh;
+    cropDisplay = { ox: 0, oy: 0, scale };
+
+    const cctx = c.getContext('2d');
+    cctx.clearRect(0, 0, dw, dh);
+    cctx.drawImage(cropOriginalImg, 0, 0, dw, dh);
+
+    // 暗色遮罩
+    cctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    cctx.fillRect(0, 0, dw, dh);
+
+    const rx = cropRect.x * scale;
+    const ry = cropRect.y * scale;
+    const rw = cropRect.w * scale;
+    const rh = cropRect.h * scale;
+
+    // 裁剪框内明亮显示原图
+    cctx.save();
+    cctx.beginPath();
+    cctx.rect(rx, ry, rw, rh);
+    cctx.clip();
+    cctx.drawImage(cropOriginalImg, 0, 0, dw, dh);
+    cctx.restore();
+
+    // 边框与九宫格参考线
+    cctx.strokeStyle = '#ffffff';
+    cctx.lineWidth = 2;
+    cctx.strokeRect(rx, ry, rw, rh);
+
+    cctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    cctx.lineWidth = 1;
+    for (let i = 1; i <= 2; i++) {
+      cctx.beginPath();
+      cctx.moveTo(rx + (rw * i) / 3, ry);
+      cctx.lineTo(rx + (rw * i) / 3, ry + rh);
+      cctx.stroke();
+      cctx.beginPath();
+      cctx.moveTo(rx, ry + (rh * i) / 3);
+      cctx.lineTo(rx + rw, ry + (rh * i) / 3);
+      cctx.stroke();
+    }
+
+    // 四角手柄
+    const hs = 8;
+    const corners = [
+      [rx, ry],
+      [rx + rw, ry],
+      [rx, ry + rh],
+      [rx + rw, ry + rh],
+    ];
+    cctx.fillStyle = '#ff6b8b';
+    cctx.strokeStyle = '#ffffff';
+    cctx.lineWidth = 2;
+    corners.forEach(([cx, cy]) => {
+      cctx.beginPath();
+      cctx.arc(cx, cy, hs, 0, Math.PI * 2);
+      cctx.fill();
+      cctx.stroke();
+    });
+  }
+
+  async function openCropModal(idx) {
+    const item = images[idx];
+    if (!item) return;
+    cropTargetIndex = idx;
+    $('cropImageName').textContent = item.name || `图片 ${idx + 1}`;
+    const srcToLoad = item.originalSrc || item.src;
+    try {
+      cropOriginalImg = await window.CardRenderer.loadImage(srcToLoad);
+    } catch (_) {
+      showToast('图片读取失败，无法裁剪');
+      return;
+    }
+    const iw = cropOriginalImg.naturalWidth || cropOriginalImg.width;
+    const ih = cropOriginalImg.naturalHeight || cropOriginalImg.height;
+    cropRect = { x: 0, y: 0, w: iw, h: ih };
+    cropRatio = 'free';
+    document.querySelectorAll('#cropRatioPills button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cropRatio === 'free');
+    });
+    $('cropModal').hidden = false;
+    requestAnimationFrame(drawCropCanvas);
+  }
+
+  function closeCropModal() {
+    $('cropModal').hidden = true;
+    cropTargetIndex = -1;
+    cropDrag = null;
+  }
+
+  function initCropEvents() {
+    const c = $('cropCanvas');
+    const getPos = (e) => {
+      const rect = c.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * (c.width / rect.width),
+        y: (e.clientY - rect.top) * (c.height / rect.height),
+      };
+    };
+
+    c.addEventListener('pointerdown', (e) => {
+      if (!cropOriginalImg) return;
+      const p = getPos(e);
+      const s = cropDisplay.scale;
+      const rx = cropRect.x * s;
+      const ry = cropRect.y * s;
+      const rw = cropRect.w * s;
+      const rh = cropRect.h * s;
+      const hit = 22;
+
+      const dist = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+      let mode = null;
+      if (dist(p.x, p.y, rx, ry) < hit) mode = 'nw';
+      else if (dist(p.x, p.y, rx + rw, ry) < hit) mode = 'ne';
+      else if (dist(p.x, p.y, rx, ry + rh) < hit) mode = 'sw';
+      else if (dist(p.x, p.y, rx + rw, ry + rh) < hit) mode = 'se';
+      else if (p.x >= rx && p.x <= rx + rw && p.y >= ry && p.y <= ry + rh) mode = 'move';
+
+      if (!mode) return;
+      e.preventDefault();
+      c.setPointerCapture(e.pointerId);
+      cropDrag = { mode, startX: p.x, startY: p.y, startRect: { ...cropRect } };
+    });
+
+    c.addEventListener('pointermove', (e) => {
+      if (!cropDrag || !cropOriginalImg) return;
+      e.preventDefault();
+      const p = getPos(e);
+      const s = cropDisplay.scale;
+      const dx = (p.x - cropDrag.startX) / s;
+      const dy = (p.y - cropDrag.startY) / s;
+      const iw = cropOriginalImg.naturalWidth || cropOriginalImg.width;
+      const ih = cropOriginalImg.naturalHeight || cropOriginalImg.height;
+      const sr = cropDrag.startRect;
+
+      if (cropDrag.mode === 'move') {
+        cropRect = clampCropRect({ x: sr.x + dx, y: sr.y + dy, w: sr.w, h: sr.h }, iw, ih);
+      } else {
+        let nx = sr.x, ny = sr.y, nw = sr.w, nh = sr.h;
+        if (cropDrag.mode.includes('w')) { nx = sr.x + dx; nw = sr.w - dx; }
+        if (cropDrag.mode.includes('e')) { nw = sr.w + dx; }
+        if (cropDrag.mode.includes('n')) { ny = sr.y + dy; nh = sr.h - dy; }
+        if (cropDrag.mode.includes('s')) { nh = sr.h + dy; }
+
+        if (nw < 40) { if (cropDrag.mode.includes('w')) nx = sr.x + sr.w - 40; nw = 40; }
+        if (nh < 40) { if (cropDrag.mode.includes('n')) ny = sr.y + sr.h - 40; nh = 40; }
+
+        if (cropRatio !== 'free' && cropRatio.includes(':')) {
+          const [rw, rh] = cropRatio.split(':').map(Number);
+          const target = rw / rh;
+          nh = nw / target;
+          if (ny + nh > ih) { nh = ih - ny; nw = nh * target; }
+          if (nx + nw > iw) { nw = iw - nx; nh = nw / target; }
+          if (cropDrag.mode.includes('n')) ny = sr.y + sr.h - nh;
+          if (cropDrag.mode.includes('w')) nx = sr.x + sr.w - nw;
+        }
+        cropRect = clampCropRect({ x: nx, y: ny, w: nw, h: nh }, iw, ih);
+      }
+      drawCropCanvas();
+    });
+
+    const endDrag = () => { cropDrag = null; };
+    c.addEventListener('pointerup', endDrag);
+    c.addEventListener('pointercancel', endDrag);
+
+    document.querySelectorAll('#cropRatioPills button').forEach((btn) => {
+      btn.addEventListener('click', () => applyCropAspect(btn.dataset.cropRatio));
+    });
+
+    $('btnCropCancel').addEventListener('click', closeCropModal);
+    $('btnCropReset').addEventListener('click', async () => {
+      const item = images[cropTargetIndex];
+      if (!item || !item.originalSrc) return;
+      const img = await window.CardRenderer.loadImage(item.originalSrc);
+      item.src = item.originalSrc;
+      item.img = img;
+      renderImageList();
+      renderCurrent();
+      closeCropModal();
+      showToast('已还原为原图');
+    });
+
+    $('btnCropApply').addEventListener('click', async () => {
+      const item = images[cropTargetIndex];
+      if (!item || !cropOriginalImg) return;
+      const out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(cropRect.w));
+      out.height = Math.max(1, Math.round(cropRect.h));
+      const octx = out.getContext('2d');
+      octx.drawImage(
+        cropOriginalImg,
+        Math.round(cropRect.x),
+        Math.round(cropRect.y),
+        Math.round(cropRect.w),
+        Math.round(cropRect.h),
+        0,
+        0,
+        out.width,
+        out.height
+      );
+      const dataUrl = out.toDataURL('image/png');
+      const newImg = await window.CardRenderer.loadImage(dataUrl);
+      item.src = dataUrl;
+      item.img = newImg;
+      renderImageList();
+      renderCurrent();
+      closeCropModal();
+      showToast('裁剪已应用');
+    });
+
+    window.addEventListener('resize', () => {
+      if (!$('cropModal').hidden && cropOriginalImg) drawCropCanvas();
+    });
+  }
+
   // === 视频导出流程 ===
+  function closeExportModal() {
+    $('exportModal').hidden = true;
+    const vid = $('exportPreviewVideo');
+    if (vid) {
+      vid.pause();
+      vid.removeAttribute('src');
+      vid.load();
+    }
+    if (lastExportUrl) {
+      setTimeout(() => { URL.revokeObjectURL(lastExportUrl); lastExportUrl = null; }, 5000);
+    }
+    lastExportFile = null;
+  }
+
   async function startExport() {
     if (!images.length) {
       showToast('请先上传图片或加载示例卡后再导出视频');
@@ -748,6 +1049,8 @@
     exportCancelled = false;
 
     const modal = $('exportModal');
+    const progView = $('exportProgressView');
+    const resView = $('exportResultView');
     const bar = $('exportProgressBar');
     const txt = $('exportProgressText');
     const pct = $('exportProgressPct');
@@ -761,6 +1064,8 @@
     bar.style.width = '0%';
     txt.textContent = `0 / ${totalFrames} 帧`;
     pct.textContent = '0%';
+    progView.hidden = false;
+    resView.hidden = true;
     modal.hidden = false;
 
     try {
@@ -782,25 +1087,45 @@
         },
       });
 
+      if (lastExportUrl) URL.revokeObjectURL(lastExportUrl);
       const url = URL.createObjectURL(result.blob);
-      const a = document.createElement('a');
-      a.href = url;
+      lastExportUrl = url;
       const ratioSlug = state.aspectRatio.replace(':', 'x');
-      a.download = `瞬闪抽卡_${ratioSlug}_${state.fps}fps_${state.durationSec}s.${result.ext}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const fileName = `蛋挞抽卡_${ratioSlug}_${state.fps}fps_${state.durationSec}s.${result.ext}`;
+      lastExportFile = new File([result.blob], fileName, { type: result.mime });
 
-      showToast(`导出成功！已下载 ${result.ext.toUpperCase()} 视频（${state.fps} 帧/秒）`, 3200);
+      // 展示预览播放器 + 下载/分享到相册按钮（解决移动端无法直接自动触发下载的问题）
+      const previewVideo = $('exportPreviewVideo');
+      previewVideo.src = url;
+      const dlBtn = $('btnDownloadVideo');
+      dlBtn.href = url;
+      dlBtn.download = fileName;
+
+      const sizeMb = (result.blob.size / (1024 * 1024)).toFixed(2);
+      $('exportResultMeta').textContent = `${result.ext.toUpperCase()} · ${sizeMb} MB · ${result.engine || '逐帧导出'}（手机端可直接长按视频或点分享保存）`;
+
+      const shareBtn = $('btnShareVideo');
+      const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [lastExportFile] });
+      shareBtn.hidden = !canShare;
+
+      progView.hidden = true;
+      resView.hidden = false;
+
+      // PC 端同时自动触发一次下载
+      if (!window.VideoExporter.isMobileDevice()) {
+        dlBtn.click();
+      }
+      showToast(`导出成功！(${result.ext.toUpperCase()})`, 2800);
     } catch (err) {
+      modal.hidden = true;
       if (err && err.message === 'EXPORT_CANCELLED') {
         showToast('已取消视频导出');
       } else {
         console.error(err);
-        showToast(`导出失败：${err.message || '请尝试切换输出格式为 WebM'}`, 3600);
+        showToast(`导出失败：${err.message || '请尝试使用 Safari / Chrome 打开'}`, 4000);
       }
     } finally {
-      modal.hidden = true;
-      if (wasPlaying) setPlaying(true);
+      if (wasPlaying && modal.hidden) setPlaying(true);
     }
   }
 
@@ -1110,11 +1435,18 @@
     bindSegmented('resolution', (v) => { state.resolution = Number(v); updateCanvasDimensions(); });
     $('exportFormat').addEventListener('change', (e) => { state.format = e.target.value; });
 
-    // 导出按钮
+    // 导出按钮与弹窗
     $('btnExportTop').addEventListener('click', startExport);
     $('btnExportPanel').addEventListener('click', startExport);
     $('btnExportTransport').addEventListener('click', startExport);
     $('btnCancelExport').addEventListener('click', () => { exportCancelled = true; });
+    $('btnCloseExportModal').addEventListener('click', closeExportModal);
+    $('btnShareVideo').addEventListener('click', async () => {
+      if (!lastExportFile || !navigator.share) return;
+      try {
+        await navigator.share({ files: [lastExportFile], title: '蛋挞抽卡工坊' });
+      } catch (_) {}
+    });
 
     // 播放控制
     $('canvasWrapper').addEventListener('click', () => setPlaying(!isPlaying));
@@ -1147,6 +1479,7 @@
   // === 初始化 ===
   async function init() {
     initSwatches();
+    initCropEvents();
     bindEvents();
     $('titleFont').value = state.titleFont;
     updateCanvasDimensions();
