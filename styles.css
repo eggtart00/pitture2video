@@ -1176,6 +1176,122 @@ input[type="range"] {
   margin-top: 18px;
 }
 
+.export-preview-video {
+  width: 100%;
+  max-height: 46vh;
+  border-radius: 12px;
+  background: #231d20;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.export-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.export-result-actions .btn,
+.export-result-actions a.btn {
+  flex: 1;
+  min-width: 130px;
+  text-decoration: none;
+}
+
+/* 裁剪弹窗 */
+.crop-modal-card {
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+}
+
+.crop-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.crop-modal-head h3 {
+  margin: 0;
+}
+
+.crop-modal-head .hint-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+.crop-ratio-row {
+  margin-bottom: 10px;
+}
+
+.crop-stage {
+  width: 100%;
+  height: min(52vh, 420px);
+  background: #2a2326;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+}
+
+#cropCanvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  touch-action: none;
+  cursor: move;
+}
+
+.crop-hint {
+  margin: 8px 0 0 !important;
+  font-size: 11.5px !important;
+  color: var(--ink-muted) !important;
+  text-align: center;
+}
+
+.crop-actions {
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.crop-actions-right {
+  display: flex;
+  gap: 8px;
+}
+
+.thumb-crop-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(56, 44, 47, 0.72);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.thumb-item:hover .thumb-crop-badge {
+  opacity: 1;
+}
+
 /* === Toast === */
 .toast {
   position: fixed;
