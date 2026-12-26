@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>蛋挞抽卡工坊 — 图片一闪而过视频生成器</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261226-3" />
 </head>
 <body>
   <!-- 柔和手绘感背景装饰层 -->
@@ -140,7 +140,7 @@
                   <label class="field-label">图片填充框框方式</label>
                   <div class="segmented" data-group="imageFit">
                     <button type="button" class="seg-btn active" data-value="cover">铺满裁切</button>
-                    <button type="button" class="seg-btn" data-value="contain">完整显示</button>
+                    <button type="button" class="seg-btn" data-value="contain">完整留白</button>
                   </div>
                 </div>
                 <label class="toggle-row">
@@ -165,7 +165,7 @@
               <div class="section-block">
                 <div class="section-head">
                   <h2>图片列表</h2>
-                  <span class="hint-text">点击图片可裁剪 · 悬停可调序/删除</span>
+                  <span class="hint-text">点「裁剪」或图片即可裁剪</span>
                 </div>
                 <div class="image-list" id="imageList">
                   <div class="empty-list">还没有上传图片，先点击上方上传或加载示例卡吧～</div>
@@ -694,8 +694,8 @@
                   <div class="field-row">
                     <label class="field-label">框内底色</label>
                     <div class="color-input-wrap">
-                      <input type="color" id="frameBgColor" value="#fff5f2" />
-                      <span class="color-hex" id="frameBgColorHex">#fff5f2</span>
+                      <input type="color" id="frameBgColor" value="#ffffff" />
+                      <span class="color-hex" id="frameBgColorHex">#ffffff</span>
                     </div>
                   </div>
                 </div>
@@ -839,9 +839,9 @@
   <!-- 轻提示 Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="mp4-muxer-mini.js"></script>
-  <script src="renderer.js"></script>
-  <script src="exporter.js"></script>
-  <script src="app.js"></script>
+  <script src="mp4-muxer-mini.js?v=20261226-3"></script>
+  <script src="renderer.js?v=20261226-3"></script>
+  <script src="exporter.js?v=20261226-3"></script>
+  <script src="app.js?v=20261226-3"></script>
 </body>
 </html>
